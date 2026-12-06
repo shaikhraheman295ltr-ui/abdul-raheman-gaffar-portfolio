@@ -1,0 +1,77 @@
+{
+  "identity": {
+    "name": "Abdul Raheman Gaffar",
+    "roleTitle": "Full-Stack Developer",
+    "domain": "portfolio-sarg.vercel.app",
+    "location": "Latur, Maharashtra, IN",
+    "timezone": "Asia/Kolkata"
+  },
+  "about": {
+    "headline": "Full-stack web apps, from database to pixel.",
+    "intro": "Find me on GitHub, LinkedIn, or reach out directly.",
+    "bio": [
+      "I'm Shaikh Abdul Raheman Gaffar — a second-year Computer Science student at COCSIT Latur who codes far beyond the syllabus, shipping full-stack apps, desktop tools, and AI-powered projects.",
+      "My stack spans both ends of the web — pixel-sharp interfaces in React and Next.js, backed by Node.js APIs, databases, and auth that hold up under pressure.",
+      "I think good software is brutally honest: it either works or it doesn't. I prefer it works. When I'm not writing code, I'm reading about it, breaking it, or building tools that make building easier."
+    ],
+    "availability": "Full-Stack & Frontend Developer · Available for work",
+    "contactLabel": "Email",
+    "contactValue": "shaikhraheman295ltr@gmail.com",
+    "links": [
+      ["GitHub", "https://github.com/shaikhraheman295ltr-ui"],
+      ["LinkedIn", "https://www.linkedin.com/in/shaikh-a-raheman-6015193a2"],
+      ["Instagram", "https://instagram.com/yolcu__raheman"]
+    ],
+    "scope": ["Full-Stack", "Frontend", "Backend", "AI"],
+    "blocks": [
+      ["Stack", ["React", "Next.js", "Node.js", "TypeScript", "MongoDB"]],
+      ["Learning", ["Docker", "Redis", "WebSockets", "Three.js", "LangChain"]]
+    ]
+  },
+  "projects": [
+    {
+      "slot": "btq",
+      "title": "TEMPUS",
+      "kind": "E-commerce",
+      "headline": "Luxury watches, dark minimal storefront.",
+      "desc": "A luxury watch e-commerce experience with a dark minimalist aesthetic, a full product catalogue, and a smooth checkout flow.",
+      "role": "Designer & Developer",
+      "tags": ["Next.js", "Tailwind", "E-commerce"],
+      "captions": ["Storefront", "Catalogue"],
+      "url": "https://tempus-gold.vercel.app"
+    },
+    {
+      "slot": "shield-tower",
+      "title": "NEXUS",
+      "kind": "Dashboard",
+      "headline": "A PC gaming command center.",
+      "desc": "A PC gaming dashboard with a strict black-and-grey palette, animated task cards, and a real-time stats layout.",
+      "role": "Designer & Developer",
+      "tags": ["HTML", "CSS", "JavaScript"],
+      "captions": ["Overview", "Stats"],
+      "url": "https://nexus-dashboard-tr52.vercel.app"
+    },
+    {
+      "slot": "bynar",
+      "title": "KICKFORGE",
+      "kind": "Web app",
+      "headline": "Where motion meets craft.",
+      "desc": "A bold, product-forward web app with a clean layout, smooth motion, and a focused membership experience.",
+      "role": "Designer & Developer",
+      "tags": ["HTML", "CSS", "JavaScript"],
+      "captions": ["Landing", "Access"],
+      "url": "https://kickforge-xi.vercel.app"
+    },
+    {
+      "slot": "map",
+      "title": "AUREON",
+      "kind": "Productivity",
+      "headline": "Task management with intent.",
+      "desc": "A productivity and task manager with a dark theme, animated cards, and an intelligent workflow design.",
+      "role": "Designer & Developer",
+      "tags": ["HTML", "CSS", "JavaScript"],
+      "captions": ["Workspace", "Flow"],
+      "url": "https://aureon-hafz4jrou-luffy6.vercel.app"
+    }
+  ]
+}
