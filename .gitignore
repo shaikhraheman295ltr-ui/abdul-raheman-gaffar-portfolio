@@ -1,9 +1,13 @@
 .DS_Store
+
 .venv/
+
 node_modules/
+
 __pycache__/
+
 *.pyc
 
 .vercel
 
-.vercel
+scripts/.apply-config.state.json

@@ -1,151 +1,220 @@
 // Applies portfolio.config.json to the 3D Atrium portfolio bundle, HTML, SVG, and SEO files.
 // Usage: node scripts/apply-config.mjs
+// Re-runnable. Writes are atomic; nothing is patched on partial failure.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// fileURLToPath keeps Windows drive letters intact (`/C:/...` would break path.resolve).
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "portfolio.config.json"), "utf8"));
+const CONFIG_PATH = path.join(ROOT, "portfolio.config.json");
+const STATE_PATH = path.join(ROOT, "scripts", ".apply-config.state.json");
 
-const SLOT_SHAPE = {
-  btq: "btq",
-  "shield-tower": "shieldTower",
-  bynar: "bynar",
-  map: "map",
-};
+const SLOT_SHAPE = { btq: "btq", "shield-tower": "shieldTower", bynar: "bynar", map: "map" };
+const SLOTS = Object.keys(SLOT_SHAPE);
+const ORIGINAL_LOCATIONS = ["San Francisco, US", "India"];
 
-function findAsset(prefix) {
-  const dir = path.join(ROOT, "assets");
-  const hit = fs.readdirSync(dir).find((f) => f.startsWith(prefix) && f.endsWith(".js"));
-  if (!hit) throw new Error(`Could not find assets/${prefix}*.js`);
-  return path.join(dir, hit);
-}
+function readJson(p, fallback) { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fallback; } }
+function reqString(v, name) { if (typeof v !== "string" || v.trim() === "") throw new Error(`${name} must be a non-empty string`); return v; }
+function reqStringArray(v, name, min = 0) { if (!Array.isArray(v) || v.length < min || v.some((x) => typeof x !== "string")) throw new Error(`${name} must be string[] (min ${min})`); return v; }
+function reqHttpsUrl(v, name) { reqString(v, name); let u; try { u = new URL(v); } catch { throw new Error(`${name} invalid URL: ${v}`); } if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error(`${name} must be http(s): ${v}`); return v; }
+
+// safe replacement (no `$` replacement-pattern injection)
+function replaceRe(str, re, replacement) { return str.replace(re, () => replacement); }
+function replaceLit(str, needle, replacement) { return needle === "" ? str : str.split(needle).join(replacement); }
+function countOccurrences(str, needle) { return str.split(needle).length - 1; }
 
 function replaceBalanced(str, prefix, replacement) {
   const start = str.indexOf(prefix);
   if (start === -1) throw new Error(`Prefix not found: ${prefix}`);
+  if (countOccurrences(str, prefix) !== 1) throw new Error(`Prefix not unique: ${prefix}`);
   const openPos = start + prefix.length - 1;
   const openCh = str[openPos];
   const closeCh = openCh === "{" ? "}" : openCh === "[" ? "]" : null;
   if (!closeCh) throw new Error(`Expected { or [ at end of ${prefix}, got ${openCh}`);
-  let depth = 0;
-  let quote = null;
-  let esc = false;
+  let depth = 0, quote = null, esc = false;
   for (let i = openPos; i < str.length; i++) {
     const ch = str[i];
     if (esc) { esc = false; continue; }
-    if (quote) {
-      if (ch === "\\") esc = true;
-      else if (ch === quote) quote = null;
-      continue;
-    }
+    if (quote) { if (ch === "\\") esc = true; else if (ch === quote) quote = null; continue; }
     if (ch === '"' || ch === "'" || ch === "`") { quote = ch; continue; }
     if (ch === openCh) depth++;
-    else if (ch === closeCh) {
-      depth--;
-      if (depth === 0) {
-        return str.slice(0, openPos) + replacement + str.slice(i + 1);
-      }
-    }
+    else if (ch === closeCh) { depth--; if (depth === 0) return str.slice(0, openPos) + replacement + str.slice(i + 1); }
   }
   throw new Error(`Unbalanced ${prefix}`);
 }
 
-// 1. Update assets/index-*.js
+function findAsset(prefix) {
+  const dir = path.join(ROOT, "assets");
+  const hits = fs.readdirSync(dir).filter((f) => f.startsWith(prefix) && f.endsWith(".js"));
+  if (hits.length !== 1) throw new Error(`Could not find unique assets/${prefix}*.js (found ${hits.length})`);
+  return path.join(dir, hits[0]);
+}
+
+function replaceRendered(str, values, replacement) {
+  const clean = [...new Set(values.filter((v) => typeof v === "string" && v !== ""))];
+  const out = `children:${JSON.stringify(replacement)}`;
+  for (const v of clean) {
+    str = replaceLit(str, `children:${JSON.stringify(v)}`, out);
+    str = replaceLit(str, `children:\`${v}\``, out);
+  }
+  return str;
+}
+
+function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+function escapeXml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;"); }
+
+// ---------- atomic writes ----------
+const pending = [];
+function queueWrite(file, content) { pending.push({ file, content }); }
+function flush() {
+  const temps = [];
+  try {
+    for (const w of pending) { const tmp = `${w.file}.tmp-${process.pid}`; fs.writeFileSync(tmp, w.content); temps.push({ tmp, file: w.file }); }
+    for (const t of temps) fs.renameSync(t.tmp, t.file);
+  } catch (e) { for (const t of temps) { try { fs.unlinkSync(t.tmp); } catch {} } throw e; }
+  finally { pending.length = 0; }
+}
+
+// ---------- read + validate config ----------
+const cfg = readJson(CONFIG_PATH, null);
+if (!cfg) throw new Error(`Could not read ${CONFIG_PATH}`);
+const prev = (readJson(STATE_PATH, { applied: {} }).applied || {});
+
+const id = cfg.identity || {};
+reqString(id.name, "identity.name"); reqString(id.roleTitle, "identity.roleTitle"); reqString(id.domain, "identity.domain");
+if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(id.domain)) throw new Error(`identity.domain must be a hostname: ${id.domain}`);
+reqString(id.location, "identity.location"); reqString(id.timezone, "identity.timezone");
+try { new Intl.DateTimeFormat("en", { timeZone: id.timezone }); } catch { throw new Error(`identity.timezone invalid IANA zone: ${id.timezone}`); }
+
+const about = cfg.about || {};
+reqString(about.headline, "about.headline"); reqString(about.intro, "about.intro"); reqStringArray(about.bio, "about.bio", 1);
+reqString(about.availability, "about.availability"); reqString(about.contactValue, "about.contactValue"); reqStringArray(about.scope, "about.scope", 1);
+if (!about.contactLabel) about.contactLabel = "Email";
+if (!Array.isArray(about.links)) throw new Error("about.links must be [[label, url], ...]");
+for (const [i, l] of about.links.entries()) { if (!Array.isArray(l) || l.length !== 2) throw new Error(`about.links[${i}] must be [label, url]`); reqString(l[0], `about.links[${i}][0]`); reqHttpsUrl(l[1], `about.links[${i}][1]`); }
+if (!Array.isArray(about.blocks)) throw new Error("about.blocks must be [[title, string[]], ...]");
+for (const [i, b] of about.blocks.entries()) { if (!Array.isArray(b) || b.length !== 2) throw new Error(`about.blocks[${i}] must be [title, string[]]`); reqString(b[0], `about.blocks[${i}][0]`); reqStringArray(b[1], `about.blocks[${i}][1]`, 1); }
+
+const projects = cfg.projects;
+if (!Array.isArray(projects) || projects.length !== 4) throw new Error("projects must contain exactly 4 projects (4 3D slots)");
+const seen = new Set();
+for (const [i, p] of projects.entries()) {
+  if (!SLOTS.includes(p.slot)) throw new Error(`projects[${i}].slot must be one of ${SLOTS.join(", ")}`);
+  if (seen.has(p.slot)) throw new Error(`duplicate slot: ${p.slot}`); seen.add(p.slot);
+  reqString(p.title, `projects[${i}].title`); reqString(p.kind, `projects[${i}].kind`); reqString(p.headline, `projects[${i}].headline`); reqString(p.desc, `projects[${i}].desc`); reqHttpsUrl(p.url, `projects[${i}].url`);
+  reqStringArray(p.tags, `projects[${i}].tags`, 1); reqStringArray(p.captions, `projects[${i}].captions`, 2); if (p.role !== undefined) reqString(p.role, `projects[${i}].role`);
+}
+for (const slot of SLOTS) if (!seen.has(slot)) throw new Error(`missing slot: ${slot}`);
+
+const origin = `https://${id.domain}`;
+const applied = {};
+
+// ---------- 1. assets/index-*.js ----------
 const indexJsPath = findAsset("index-");
 let indexJs = fs.readFileSync(indexJsPath, "utf8");
 
-const listing = cfg.projects.map((p) => ({
-  id: p.slot,
-  title: p.title,
-  kind: p.kind,
-  shape: SLOT_SHAPE[p.slot] || p.slot,
-}));
-
+const listing = projects.map((p) => ({ id: p.slot, title: p.title, kind: p.kind, shape: SLOT_SHAPE[p.slot] || p.slot }));
 const details = {};
-for (const p of cfg.projects) {
-  details[p.slot] = {
-    headline: p.headline,
-    line: p.desc,
-    tags: p.tags || [],
-    captions: p.captions || ["Overview", "Details"],
-    role: p.role || "Creator",
-    year: p.kind,
-    client: p.kind,
-    what: "Project",
-    live: p.url,
-  };
-}
+for (const p of projects) details[p.slot] = { headline: p.headline, line: p.desc, tags: p.tags, captions: p.captions, role: p.role || "Creator", year: p.kind, client: p.kind, what: "Project", live: p.url };
 
-indexJs = indexJs.replace(/Io=(?:`[^`]*`|"[^"]*")/, () => `Io=${JSON.stringify(cfg.identity.name)}`);
+// name in `Io=<quoted>` (safe replacement; match original + previously applied + current)
+for (const n of [...new Set(["Alex Rivera", prev.name, id.name].filter((v) => typeof v === "string" && v !== ""))]) {
+  indexJs = replaceLit(indexJs, `Io=${JSON.stringify(n)}`, `Io=${JSON.stringify(id.name)}`);
+  indexJs = replaceLit(indexJs, `Io=\`${n}\``, `Io=${JSON.stringify(id.name)}`);
+}
 indexJs = replaceBalanced(indexJs, "Lo=[", JSON.stringify(listing));
 indexJs = replaceBalanced(indexJs, "mf={", JSON.stringify(details));
 
-indexJs = indexJs
-  .replace(/timeZone:(?:`[^`]*`|"[^"]*")/g, `timeZone:${JSON.stringify(cfg.identity.timezone)}`)
-  .replace(/children:(?:`India`|"India"|`San Francisco, US`|"San Francisco, US")/g, `children:${JSON.stringify(cfg.identity.location)}`)
-  .replace(/(e\.kind===(?:`home`|"home")\?`\$\{Io\} - )[^`]*(`)/g, `$1${cfg.identity.roleTitle}$2`)
-  .replace(/Software Engineer/g, cfg.identity.roleTitle);
+// timezone
+indexJs = replaceRe(indexJs, /timeZone:(?:`[^`]*`|"[^"]*")/g, `timeZone:${JSON.stringify(id.timezone)}`);
+// home hint `df(\`hint\`),children:...`
+indexJs = replaceRe(indexJs, /df\(\`hint\`\),children:(?:`[^`]*`|"[^"]*")/g, `df(\`hint\`),children:${JSON.stringify(id.roleTitle)}`);
+// `${Io} - Role` title template + separator normalization to em dash
+indexJs = indexJs.replace(/(e\.kind===(?:`home`|"home")\?`\$\{Io\}\s*[—-]\s*)(?:`[^`]*`|[^`]*?)(`)/g, (_m, p1, p2) => `${p1}${id.roleTitle}${p2}`);
+indexJs = replaceRe(indexJs, /\$\{Io\}\s-\s/g, `\${Io} — `);
+indexJs = replaceRe(indexJs, /\s-\s\$\{Io\}/g, ` — \${Io}`);
+// location rendered child + original/previously applied values
+indexJs = replaceRendered(indexJs, [...ORIGINAL_LOCATIONS, prev.location, id.location], id.location);
 
-fs.writeFileSync(indexJsPath, indexJs);
-console.log("updated", path.basename(indexJsPath));
+applied.name = id.name; applied.roleTitle = id.roleTitle; applied.location = id.location; applied.timezone = id.timezone; applied.domain = id.domain;
+queueWrite(indexJsPath, indexJs);
 
-// 2. Update assets/About-*.js
+// ---------- 2. assets/About-*.js ----------
 const aboutJsPath = findAsset("About-");
 let aboutJs = fs.readFileSync(aboutJsPath, "utf8");
 
-const aboutObj = {
-  headline: cfg.about.headline,
-  intro: cfg.about.intro,
-  bio: cfg.about.bio,
-  availability: cfg.about.availability,
-  email: cfg.about.contactValue,
-  links: cfg.about.links,
-  scope: cfg.about.scope,
-  budget: [],
-  blocks: cfg.about.blocks,
-};
-
-// Replace the data object only. Never blanket-replace link labels: the template's
-// About component hard-codes an "X" block that reads links[0], so a global
-// "GitHub" -> "Email" swap silently mislabels the social link.
+const aboutObj = { headline: about.headline, intro: about.intro, bio: about.bio, availability: about.availability, email: about.contactValue, links: about.links, scope: about.scope, budget: [], blocks: about.blocks };
 aboutJs = replaceBalanced(aboutJs, "var h={", JSON.stringify(aboutObj));
 
-const primaryLabel = cfg.about.links?.[0]?.[0] ?? "GitHub";
-const primaryUrl = cfg.about.links?.[0]?.[1] ?? "";
+// contact label: first contact block only. Match `w,{label:...` + `...jsxs(`button`,`.
+const contactLabel = about.contactLabel || "Email";
+aboutJs = aboutJs.replace(/(w,\{label:)(?:`[^`]*`|"[^"]*")(,children:\(0,_\.jsxs\)\(`button`,)/g, (_m, p1, p2) => `${p1}${JSON.stringify(contactLabel)}${p2}`);
+
+// social block: `w,{label:...` + `...jsxs(`a`,.
+const primaryLabel = about.links[0][0] ?? "GitHub";
+const primaryUrl = about.links[0][1] ?? "";
 const isTwitter = /(^|\.)x\.com|twitter\.com/i.test(primaryUrl);
-aboutJs = aboutJs.replace(/label:`X`/g, () => `label:${JSON.stringify(primaryLabel)}`);
-aboutJs = aboutJs.replace(/Send a DM ↗/g, isTwitter ? "Send a DM ↗" : "View profile ↗");
+aboutJs = aboutJs.replace(/(w,\{label:)(?:`X`|"X"|`GitHub`|"GitHub")(,children:\(0,_\.jsxs\)\(`a`,)/g, (_m, p1, p2) => `${p1}${JSON.stringify(primaryLabel)}${p2}`);
+aboutJs = replaceRe(aboutJs, /Send a DM ↗/g, isTwitter ? "Send a DM ↗" : "View profile ↗");
+aboutJs = replaceRe(aboutJs, /View profile ↗/g, isTwitter ? "Send a DM ↗" : "View profile ↗");
 
-fs.writeFileSync(aboutJsPath, aboutJs);
-console.log("updated", path.basename(aboutJsPath));
+// guard empty links[0] + trailing slash for @handle
+aboutJs = replaceLit(aboutJs, "var[,x]=h.links[0],", "var[,x]=h.links[0]??['',''],");
+aboutJs = replaceLit(aboutJs, "S=`@${x.split(`/`).pop()??``}`", "S=`@${x.split(`/`).filter(Boolean).pop()??``}`");
 
-// 3. Update index.html
-let html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-html = html.replace(/<title>[^<]*<\/title>/, `<title>${cfg.identity.name} — ${cfg.identity.roleTitle}</title>`);
-html = html.replace(/<meta name="robots" content="noindex,nofollow">\s*/g, "");
-html = html.replace(/<div style="position:fixed;left:50%;bottom:4px;.*?PRIVATE STUDY COPY.*?<\/div>\s*/gs, "");
-fs.writeFileSync(path.join(ROOT, "index.html"), html);
-console.log("updated index.html");
+// honest async clipboard
+aboutJs = replaceLit(aboutJs,
+  "function b(){let[e,t]=(0,g.useState)(!1);return[e,()=>{navigator.clipboard?.writeText(h.email),o.emailCopied(),t(!0),window.setTimeout(()=>t(!1),1600)}]}",
+  "function b(){let[e,t]=(0,g.useState)(!1);return[e,async()=>{try{await navigator.clipboard.writeText(h.email);o.emailCopied();t(!0);window.setTimeout(()=>t(!1),1600)}catch{t(!1)}}]}"
+);
 
-// 4. Update favicon.svg & projects/Bynar logo.svg
-const logoSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -4 88 88"><title>${cfg.identity.domain}</title><style>path{fill:#0c0b0d}@media (prefers-color-scheme:dark){path{fill:#d8d1cc}}</style><path d="M8 16L36 40L8 64L18 74L54 40L18 6Z"/><path d="M52 62H84V74H52Z"/></svg>\n`;
+applied.contactLabel = contactLabel;
+queueWrite(aboutJsPath, aboutJs);
+
+// ---------- 3. index.html ----------
+const indexHtmlPath = path.join(ROOT, "index.html");
+let html = fs.readFileSync(indexHtmlPath, "utf8");
+const titleText = `${escapeHtml(id.name)} — ${escapeHtml(id.roleTitle)}`;
+const siteName = escapeHtml(id.name);
+const canonical = `${origin}/`;
+const description = escapeHtml(`${about.headline} ${id.name}, ${id.roleTitle}, ${id.location}.`);
+const ogImage = `${origin}/og-image.png`;
+
+html = replaceRe(html, /<title>[^<]*<\/title>/, `<title>${titleText}</title>`);
+html = replaceRe(html, /<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${description}" />`);
+html = replaceRe(html, /<link rel="canonical" href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${escapeHtml(canonical)}" />`);
+html = replaceRe(html, /<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${titleText}" />`);
+html = replaceRe(html, /<meta property="og:site_name" content="[^"]*"\s*\/?>/, `<meta property="og:site_name" content="${siteName}" />`);
+html = replaceRe(html, /<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${escapeHtml(canonical)}" />`);
+html = replaceRe(html, /<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${description}" />`);
+html = replaceRe(html, /<meta property="og:image" content="[^"]*"\s*\/?>/, `<meta property="og:image" content="${escapeHtml(ogImage)}" />`);
+html = replaceRe(html, /<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${titleText}" />`);
+html = replaceRe(html, /<meta name="twitter:description" content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${description}" />`);
+html = replaceRe(html, /<meta name="twitter:image" content="[^"]*"\s*\/?>/, `<meta name="twitter:image" content="${escapeHtml(ogImage)}" />`);
+if (!/name="description"/.test(html)) html = html.replace(/(<\/title>)/i, `$1\n    <meta name="description" content="${description}">`);
+if (!/rel="canonical"/.test(html)) html = html.replace(/(<\/title>)/i, `$1\n    <link rel="canonical" href="${escapeHtml(canonical)}">`);
+if (!/property="og:image"/.test(html)) html = html.replace(/(<meta name="twitter:card"[^>]*>)/, (_m, p1) => `${p1}\n    <meta property="og:image" content="${escapeHtml(ogImage)}" />`);
+if (!/name="twitter:image"/.test(html)) html = html.replace(/(<meta name="twitter:card"[^>]*>)/, (_m, p1) => `${p1}\n    <meta name="twitter:image" content="${escapeHtml(ogImage)}" />`);
+html = replaceRe(html, /<meta name="robots" content="noindex,nofollow">\s*/g, "");
+html = replaceRe(html, /<div style="position:fixed;left:50%;bottom:4px;.*?PRIVATE STUDY COPY.*?<\/div>\s*/gs, "");
+if (!/<noscript/i.test(html)) html = html.replace(/(<body[^>]*>)/i, (_m, p1) => `${p1}\n    <noscript><p style="position:fixed;inset:0;display:grid;place-items:center;background:#0c0b0d;color:#d8d1cc;font-family:system-ui,sans-serif;margin:0;padding:2rem;text-align:center">This site requires JavaScript to render the 3D atrium.</p></noscript>`);
+queueWrite(indexHtmlPath, html);
+
+// ---------- 4. favicon.svg & projects/Bynar logo.svg ----------
+const logoSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -4 88 88"><title>${escapeXml(id.domain)}</title><style>path{fill:#0c0b0d}@media (prefers-color-scheme:dark){path{fill:#d8d1cc}}</style><path d="M8 16L36 40L8 64L18 74L54 40L18 6Z"/><path d="M52 62H84V74H52Z"/></svg>\n`;
 const bynarLogoSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 80" width="88" height="80"><path fill="#fff" d="M8 16L36 40L8 64L18 74L54 40L18 6Z"/><path fill="#fff" d="M52 62H84V74H52Z"/></svg>\n`;
-fs.writeFileSync(path.join(ROOT, "favicon.svg"), logoSvg);
-fs.writeFileSync(path.join(ROOT, "projects/Bynar logo.svg"), bynarLogoSvg);
-console.log("updated favicon.svg & projects/Bynar logo.svg");
+queueWrite(path.join(ROOT, "favicon.svg"), logoSvg);
+queueWrite(path.join(ROOT, "projects/Bynar logo.svg"), bynarLogoSvg);
 
-// 5. Update sitemap.xml & robots.txt
-const origin = `https://${cfg.identity.domain}`;
-const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>${origin}/</loc></url>
-  <url><loc>${origin}/about</loc></url>
-${cfg.projects.map((p) => `  <url><loc>${origin}/work/${p.slot}</loc></url>`).join("\n")}
-</urlset>
-`;
-const robots = `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`;
-fs.writeFileSync(path.join(ROOT, "sitemap.xml"), sitemap);
-fs.writeFileSync(path.join(ROOT, "robots.txt"), robots);
+// ---------- 5. sitemap.xml & robots.txt ----------
+const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${escapeXml(origin)}/</loc></url>\n  <url><loc>${escapeXml(origin)}/about</loc></url>\n${projects.map((p) => `  <url><loc>${escapeXml(origin)}/work/${escapeXml(p.slot)}</loc></url>`).join("\n")}\n</urlset>\n`;
+queueWrite(path.join(ROOT, "sitemap.xml"), sitemap);
+queueWrite(path.join(ROOT, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`);
+
+flush();
+fs.writeFileSync(STATE_PATH, JSON.stringify({ applied }, null, 2));
+console.log("updated", path.basename(indexJsPath));
+console.log("updated", path.basename(aboutJsPath));
+console.log("updated index.html");
+console.log("updated favicon.svg & projects/Bynar logo.svg");
 console.log("updated sitemap.xml & robots.txt");
