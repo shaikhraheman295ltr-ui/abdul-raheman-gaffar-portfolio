@@ -2,7 +2,7 @@
 
 Interactive 3D WebGL portfolio built from the **3D Atrium template**. A brutalist concrete atrium with particle-morphing project showcases, spatial camera transitions, and an integrated About/Contact view. **Zero build step** — it's a static site.
 
-**Live demo:** [LIVE_DEMO_URL](LIVE_DEMO_URL)
+**Live demo:** https://abdul-raheman-gaffar-portfolio.vercel.app
 
 ## About
 

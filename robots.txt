@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://portfolio-sarg.vercel.app/sitemap.xml
+Sitemap: https://abdul-raheman-gaffar-portfolio.vercel.app/sitemap.xml
