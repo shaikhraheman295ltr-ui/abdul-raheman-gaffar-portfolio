@@ -4,6 +4,8 @@ Interactive 3D WebGL portfolio built from the **3D Atrium template**. A brutalis
 
 **Live demo:** https://abdul-raheman-gaffar-portfolio.vercel.app
 
+**Final smooth mode:** https://abdul-raheman-gaffar-portfolio.vercel.app/?tier=1&dpr=0.75&gov=off
+
 ## About
 
 - **Name:** Shaikh Abdul Raheman Gaffar
