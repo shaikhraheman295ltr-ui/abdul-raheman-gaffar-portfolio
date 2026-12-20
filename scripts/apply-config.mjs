@@ -9,7 +9,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG_PATH = path.join(ROOT, "portfolio.config.json");
 const STATE_PATH = path.join(ROOT, "scripts", ".apply-config.state.json");
 
-const SLOT_SHAPE = { btq: "btq", "shield-tower": "shieldTower", bynar: "bynar", map: "map" };
+const SLOT_SHAPE = { btq: "btq", "shield-tower": "shieldTower", bynar: "bynar", map: "map", satellite: "satellite", zeus: "zeus", nokia: "nokia", keyforge: "keyforge" };
+const NEW_SLOTS = ["satellite", "zeus", "nokia", "keyforge"];
 const SLOTS = Object.keys(SLOT_SHAPE);
 const ORIGINAL_LOCATIONS = ["San Francisco, US", "India"];
 
@@ -96,7 +97,7 @@ if (!Array.isArray(about.blocks)) throw new Error("about.blocks must be [[title,
 for (const [i, b] of about.blocks.entries()) { if (!Array.isArray(b) || b.length !== 2) throw new Error(`about.blocks[${i}] must be [title, string[]]`); reqString(b[0], `about.blocks[${i}][0]`); reqStringArray(b[1], `about.blocks[${i}][1]`, 1); }
 
 const projects = cfg.projects;
-if (!Array.isArray(projects) || projects.length !== 4) throw new Error("projects must contain exactly 4 projects (4 3D slots)");
+if (!Array.isArray(projects) || projects.length < 4 || projects.length > 8) throw new Error("projects must contain 4 to 8 projects (4 original 3D slots + up to 4 SVG-logo slots)");
 const seen = new Set();
 for (const [i, p] of projects.entries()) {
   if (!SLOTS.includes(p.slot)) throw new Error(`projects[${i}].slot must be one of ${SLOTS.join(", ")}`);
@@ -104,7 +105,7 @@ for (const [i, p] of projects.entries()) {
   reqString(p.title, `projects[${i}].title`); reqString(p.kind, `projects[${i}].kind`); reqString(p.headline, `projects[${i}].headline`); reqString(p.desc, `projects[${i}].desc`); reqHttpsUrl(p.url, `projects[${i}].url`);
   reqStringArray(p.tags, `projects[${i}].tags`, 1); reqStringArray(p.captions, `projects[${i}].captions`, 2); if (p.role !== undefined) reqString(p.role, `projects[${i}].role`);
 }
-for (const slot of SLOTS) if (!seen.has(slot)) throw new Error(`missing slot: ${slot}`);
+for (const slot of ["btq", "shield-tower", "bynar", "map"]) if (!seen.has(slot)) throw new Error(`missing original slot: ${slot}`);
 
 const origin = `https://${id.domain}`;
 const applied = {};
@@ -171,6 +172,46 @@ aboutJs = replaceLit(aboutJs,
 applied.contactLabel = contactLabel;
 queueWrite(aboutJsPath, aboutJs);
 
+// ---------- 2b. assets/Scene-*.js (new SVG-logo shapes) + Project.shell media + logo files ----------
+const LOGOS = {
+  satellite: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#fff" d="M8 68L24 76L44 80L64 78L82 68L92 54L78 60L60 68L40 68L22 62L12 60Z"/><path fill="#fff" d="M75 32L74.2 36.2L71.8 39.8L68.2 42.2L64 43L59.8 42.2L56.2 39.8L53.8 36.2L53 32L53.8 27.8L56.2 24.2L59.8 21.8L64 21L68.2 21.8L71.8 24.2L74.2 27.8Z"/></svg>\n`,
+  zeus: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#fff" d="M56 4L20 54L40 54L28 88L80 38L56 38Z"/><path fill="#fff" d="M14 92H86V97H14Z"/></svg>\n`,
+  nokia: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#fff" d="M12 14H32V86H12Z"/><path fill="#fff" d="M68 14H88V86H68Z"/><path fill="#fff" d="M28 14H46L84 72V86H68L28 30Z"/></svg>\n`,
+  keyforge: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#fff" d="M14 12H34V88H14Z"/><path fill="#fff" d="M34 46L76 12H96L54 52Z"/><path fill="#fff" d="M52 56L96 88H72L34 56Z"/></svg>\n`,
+};
+for (const p of projects) if (NEW_SLOTS.includes(p.slot)) queueWrite(path.join(ROOT, "projects", `${p.slot}.svg`), LOGOS[p.slot]);
+
+const sceneJsPath = findAsset("Scene-");
+let sceneJs = fs.readFileSync(sceneJsPath, "utf8");
+const oyStart = sceneJs.indexOf("var OY=[");
+if (oyStart === -1) throw new Error("OY shapes array not found in Scene bundle");
+const oyEnd = sceneJs.indexOf("],kY={", oyStart);
+if (oyEnd === -1) throw new Error("OY shapes array end not found in Scene bundle");
+let sceneInsert = "";
+for (const p of projects) {
+  if (!NEW_SLOTS.includes(p.slot)) continue;
+  if (sceneJs.includes(`id:\`${SLOT_SHAPE[p.slot]}\``) || sceneJs.includes(`"id":"${SLOT_SHAPE[p.slot]}"`)) continue;
+  const entry = { id: SLOT_SHAPE[p.slot], label: p.title, source: { kind: "svg", url: `/projects/${p.slot}.svg`, depth: 0.1 }, shading: { shadow: 1, shadowSoftness: 0.61, shadowFrom: 0.12 } };
+  sceneInsert += "," + JSON.stringify(entry);
+}
+if (sceneInsert) sceneJs = sceneJs.slice(0, oyEnd) + sceneInsert + sceneJs.slice(oyEnd);
+queueWrite(sceneJsPath, sceneJs);
+
+const shellJsPath = findAsset("Project.shell-");
+let shellJs = fs.readFileSync(shellJsPath, "utf8");
+let shellInsert = "";
+for (const p of projects) {
+  if (!NEW_SLOTS.includes(p.slot)) continue;
+  if (shellJs.includes(`"${p.slot}/s1"`)) continue;
+  shellInsert += `,"${p.slot}/s1":{"kind":"image","width":1600,"height":832},"${p.slot}/s2":{"kind":"image","width":1600,"height":832}`;
+}
+if (shellInsert) {
+  const shellMarker = "}};function U(e)";
+  if (countOccurrences(shellJs, shellMarker) !== 1) throw new Error(`Project.shell media manifest marker not unique/found`);
+  shellJs = replaceLit(shellJs, shellMarker, `}${shellInsert}};function U(e)`);
+}
+queueWrite(shellJsPath, shellJs);
+
 // ---------- 3. index.html ----------
 const indexHtmlPath = path.join(ROOT, "index.html");
 let html = fs.readFileSync(indexHtmlPath, "utf8");
@@ -215,6 +256,7 @@ flush();
 fs.writeFileSync(STATE_PATH, JSON.stringify({ applied }, null, 2));
 console.log("updated", path.basename(indexJsPath));
 console.log("updated", path.basename(aboutJsPath));
+console.log("updated", path.basename(sceneJsPath), "&", path.basename(shellJsPath), "(new SVG shapes/media)");
 console.log("updated index.html");
 console.log("updated favicon.svg & projects/Bynar logo.svg");
 console.log("updated sitemap.xml & robots.txt");

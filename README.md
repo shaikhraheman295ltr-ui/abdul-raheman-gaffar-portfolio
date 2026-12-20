@@ -16,7 +16,7 @@ Interactive 3D WebGL portfolio built from the **3D Atrium template**. A brutalis
 - **LinkedIn:** https://www.linkedin.com/in/shaikh-a-raheman-6015193a2
 - **Instagram:** https://instagram.com/yolcu__raheman
 
-## Featured projects (4 3D slots)
+## Featured projects (8 projects — 4 original 3D slots + 4 SVG-logo 3D forms)
 
 | Slot | Project | Kind | Live site |
 |---|---|---|---|
@@ -24,6 +24,10 @@ Interactive 3D WebGL portfolio built from the **3D Atrium template**. A brutalis
 | `shield-tower` | NEXUS | Dashboard | https://nexus-dashboard-tr52.vercel.app |
 | `bynar` | KICKFORGE | Web app | https://kickforge-xi.vercel.app |
 | `map` | AUREON | Productivity | https://aureon-hafz4jrou-luffy6.vercel.app |
+| `satellite` | SATELLITE | E-commerce | https://satellite-storefront.vercel.app |
+| `zeus` | ZEUS | Gym Website | https://zeus-iron-gym.vercel.app |
+| `nokia` | NOKIA CLOTH CO. | Streetwear | https://nokia-cloth-co.vercel.app |
+| `keyforge` | KEYFORGE | E-commerce | https://keyboard-gules-sigma.vercel.app |
 
 ## Run locally
 
@@ -35,7 +39,7 @@ No `npm install`, no build. (Or any static server with SPA fallback to `index.ht
 
 ## Personalize
 
-Edit **`portfolio.config.json`** (single source of truth for identity, About, and the 4 projects), then:
+Edit **`portfolio.config.json`** (single source of truth for identity, About, and the projects), then:
 
 ```sh
 node scripts/apply-config.mjs

@@ -72,6 +72,50 @@
       "tags": ["HTML", "CSS", "JavaScript"],
       "captions": ["Workspace", "Flow"],
       "url": "https://aureon-hafz4jrou-luffy6.vercel.app"
+    },
+    {
+      "slot": "satellite",
+      "title": "SATELLITE",
+      "kind": "E-commerce",
+      "headline": "Built from motion.",
+      "desc": "Scroll-driven footwear storefront for a sneaker studio — canvas frame-sequence films, full shop, cart, saved items and checkout in Next.js.",
+      "role": "Designer & Developer",
+      "tags": ["Next.js", "TypeScript", "Canvas"],
+      "captions": ["Storefront", "Scroll Film"],
+      "url": "https://satellite-storefront.vercel.app"
+    },
+    {
+      "slot": "zeus",
+      "title": "ZEUS",
+      "kind": "Gym Website",
+      "headline": "Raw power, disciplined craft.",
+      "desc": "Premium brutalist gym website with video backgrounds, a WebGL aurora and GSAP animations throughout.",
+      "role": "Designer & Developer",
+      "tags": ["HTML", "GSAP", "WebGL"],
+      "captions": ["Hero", "Programs"],
+      "url": "https://zeus-iron-gym.vercel.app"
+    },
+    {
+      "slot": "nokia",
+      "title": "NOKIA CLOTH CO.",
+      "kind": "Streetwear",
+      "headline": "Worn wrong. Layers stacked loud.",
+      "desc": "NOKIA CLOTH CO. — dark brutalist single-page streetwear storefront (SS26), built in static HTML, CSS and JavaScript with zero build.",
+      "role": "Designer & Developer",
+      "tags": ["HTML", "CSS", "JavaScript"],
+      "captions": ["Storefront", "Lookbook"],
+      "url": "https://nokia-cloth-co.vercel.app"
+    },
+    {
+      "slot": "keyforge",
+      "title": "KEYFORGE",
+      "kind": "E-commerce",
+      "headline": "Built to type. Not to match.",
+      "desc": "Premium motion-heavy e-commerce for custom mechanical keyboards — 27-product catalogue, GSAP and Lenis motion, and a Zustand cart.",
+      "role": "Designer & Developer",
+      "tags": ["Next.js", "TypeScript", "GSAP"],
+      "captions": ["Storefront", "Featured Drops"],
+      "url": "https://keyboard-gules-sigma.vercel.app"
     }
   ]
 }
