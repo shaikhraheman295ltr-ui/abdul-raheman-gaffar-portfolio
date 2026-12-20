@@ -176,7 +176,12 @@ aboutJs = replaceLit(aboutJs,
 );
 
 // long values must not overflow the 2-col contact grid: shrink value font with viewport.
-// New Tailwind arbitrary classes are NOT in the prebuilt CSS, so add a custom .about-value rule to the CSS bundle.
+// New Tailwind arbitrary classes are NOT in the prebuilt CSS, so add custom rules to the CSS bundle.
+// Also stack the contact grid below 1150px (narrow windows/zoom overlap even with shrunk font).
+aboutJs = replaceLit(aboutJs,
+  "className:`grid w-full grid-cols-2 gap-x-12 max-md:grid-cols-[auto_auto] max-md:justify-start max-md:gap-x-7`",
+  "className:`grid w-full grid-cols-2 gap-x-12 max-md:grid-cols-[auto_auto] max-md:justify-start max-md:gap-x-7 about-contacts`"
+);
 aboutJs = replaceLit(aboutJs,
   "C=`font-display text-[clamp(16px,1.15vw,28px)] leading-none font-extralight tracking-[-0.03em] underline decoration-white/25 decoration-1 underline-offset-[0.2em] transition-colors group-hover:decoration-white max-md:text-[clamp(12px,3.4vw,20px)] max-w-full`;",
   "C=`font-display text-[28px] leading-none font-extralight tracking-[-0.03em] underline decoration-white/25 decoration-1 underline-offset-[0.2em] transition-colors group-hover:decoration-white max-md:text-[20px] about-value max-w-full`;"
@@ -197,6 +202,8 @@ let css = fs.readFileSync(cssPath, "utf8");
 const aboutValueRule = `.about-value{font-size:clamp(16px,1.15vw,28px)!important}@media (max-width:767px){.about-value{font-size:clamp(11px,3vw,20px)!important}}`;
 css = replaceLit(css, `.about-value{font-size:clamp(16px,1.15vw,28px)!important}@media (max-width:767px){.about-value{font-size:clamp(12px,3.4vw,20px)!important}}`, aboutValueRule);
 if (!css.includes(".about-value")) css += aboutValueRule;
+const contactsRule = `@media (max-width:1150px){.about-contacts{grid-template-columns:1fr!important;row-gap:28px!important}}`;
+if (!css.includes(".about-contacts")) css += contactsRule;
 queueWrite(cssPath, css);
 
 // ---------- 2b. assets/Scene-*.js (new SVG-logo shapes) + Project.shell media + logo files ----------
