@@ -112,7 +112,12 @@ const applied = {};
 
 // ---------- 1. assets/index-*.js ----------
 const indexJsPath = findAsset("index-");
+const indexFileNow = path.basename(indexJsPath);
 let indexJs = fs.readFileSync(indexJsPath, "utf8");
+
+// keep About chunk reference in sync with its current filename (cache-busting renames)
+const aboutFileNow = path.basename(findAsset("About-"));
+indexJs = indexJs.replace(/About-[A-Za-z0-9_-]+\.js/g, () => aboutFileNow);
 
 const listing = projects.map((p) => ({ id: p.slot, title: p.title, kind: p.kind, shape: SLOT_SHAPE[p.slot] || p.slot }));
 const details = {};
@@ -143,6 +148,7 @@ queueWrite(indexJsPath, indexJs);
 // ---------- 2. assets/About-*.js ----------
 const aboutJsPath = findAsset("About-");
 let aboutJs = fs.readFileSync(aboutJsPath, "utf8");
+aboutJs = aboutJs.replace(/index-[A-Za-z0-9_-]+\.js/g, () => indexFileNow);
 
 const aboutObj = { headline: about.headline, intro: about.intro, bio: about.bio, availability: about.availability, email: about.contactValue, links: about.links, scope: about.scope, budget: [], blocks: about.blocks };
 aboutJs = replaceBalanced(aboutJs, "var h={", JSON.stringify(aboutObj));
@@ -204,6 +210,7 @@ for (const p of projects) if (NEW_SLOTS.includes(p.slot)) queueWrite(path.join(R
 
 const sceneJsPath = findAsset("Scene-");
 let sceneJs = fs.readFileSync(sceneJsPath, "utf8");
+sceneJs = sceneJs.replace(/index-[A-Za-z0-9_-]+\.js/g, () => indexFileNow);
 const oyStart = sceneJs.indexOf("var OY=[");
 if (oyStart === -1) throw new Error("OY shapes array not found in Scene bundle");
 const oyEnd = sceneJs.indexOf("],kY={", oyStart);
@@ -220,6 +227,7 @@ queueWrite(sceneJsPath, sceneJs);
 
 const shellJsPath = findAsset("Project.shell-");
 let shellJs = fs.readFileSync(shellJsPath, "utf8");
+shellJs = shellJs.replace(/index-[A-Za-z0-9_-]+\.js/g, () => indexFileNow);
 let shellInsert = "";
 for (const p of projects) {
   if (!NEW_SLOTS.includes(p.slot)) continue;
@@ -236,6 +244,9 @@ queueWrite(shellJsPath, shellJs);
 // ---------- 3. index.html ----------
 const indexHtmlPath = path.join(ROOT, "index.html");
 let html = fs.readFileSync(indexHtmlPath, "utf8");
+// keep CSS reference in sync with its current filename (cache-busting renames)
+html = replaceRe(html, /\/assets\/index-[^"/]+\.css/g, `/assets/${cssHits[0]}`);
+html = replaceRe(html, /\/assets\/index-[^"/]+\.js/g, `/assets/${indexFileNow}`);
 const titleText = `${escapeHtml(id.name)} — ${escapeHtml(id.roleTitle)}`;
 const siteName = escapeHtml(id.name);
 const canonical = `${origin}/`;
