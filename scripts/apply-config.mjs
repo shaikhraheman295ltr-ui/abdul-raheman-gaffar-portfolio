@@ -169,8 +169,29 @@ aboutJs = replaceLit(aboutJs,
   "function b(){let[e,t]=(0,g.useState)(!1);return[e,async()=>{try{await navigator.clipboard.writeText(h.email);o.emailCopied();t(!0);window.setTimeout(()=>t(!1),1600)}catch{t(!1)}}]}"
 );
 
+// long values must not overflow the 2-col contact grid: shrink value font with viewport.
+// New Tailwind arbitrary classes are NOT in the prebuilt CSS, so add a custom .about-value rule to the CSS bundle.
+aboutJs = replaceLit(aboutJs,
+  "C=`font-display text-[clamp(16px,1.15vw,28px)] leading-none font-extralight tracking-[-0.03em] underline decoration-white/25 decoration-1 underline-offset-[0.2em] transition-colors group-hover:decoration-white max-md:text-[clamp(12px,3.4vw,20px)] max-w-full`;",
+  "C=`font-display text-[28px] leading-none font-extralight tracking-[-0.03em] underline decoration-white/25 decoration-1 underline-offset-[0.2em] transition-colors group-hover:decoration-white max-md:text-[20px] about-value max-w-full`;"
+);
+aboutJs = replaceLit(aboutJs,
+  "C=`font-display text-[28px] leading-none font-extralight tracking-[-0.03em] underline decoration-white/25 decoration-1 underline-offset-[0.2em] transition-colors group-hover:decoration-white max-md:text-[20px]`;",
+  "C=`font-display text-[28px] leading-none font-extralight tracking-[-0.03em] underline decoration-white/25 decoration-1 underline-offset-[0.2em] transition-colors group-hover:decoration-white max-md:text-[20px] about-value max-w-full`;"
+);
+
 applied.contactLabel = contactLabel;
 queueWrite(aboutJsPath, aboutJs);
+
+// CSS bundle: .about-value fluid font-size for long contact values (see above)
+const cssHits = fs.readdirSync(path.join(ROOT, "assets")).filter((f) => f.startsWith("index-") && f.endsWith(".css"));
+if (cssHits.length !== 1) throw new Error(`Could not find unique assets/index-*.css (found ${cssHits.length})`);
+const cssPath = path.join(ROOT, "assets", cssHits[0]);
+let css = fs.readFileSync(cssPath, "utf8");
+const aboutValueRule = `.about-value{font-size:clamp(16px,1.15vw,28px)!important}@media (max-width:767px){.about-value{font-size:clamp(11px,3vw,20px)!important}}`;
+css = replaceLit(css, `.about-value{font-size:clamp(16px,1.15vw,28px)!important}@media (max-width:767px){.about-value{font-size:clamp(12px,3.4vw,20px)!important}}`, aboutValueRule);
+if (!css.includes(".about-value")) css += aboutValueRule;
+queueWrite(cssPath, css);
 
 // ---------- 2b. assets/Scene-*.js (new SVG-logo shapes) + Project.shell media + logo files ----------
 const LOGOS = {
