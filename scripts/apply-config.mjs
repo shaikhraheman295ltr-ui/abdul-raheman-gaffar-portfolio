@@ -204,6 +204,10 @@ css = replaceLit(css, `.about-value{font-size:clamp(16px,1.15vw,28px)!important}
 if (!css.includes(".about-value")) css += aboutValueRule;
 const contactsRule = `@media (max-width:1150px){.about-contacts{grid-template-columns:1fr!important;row-gap:28px!important}}`;
 if (!css.includes(".about-contacts")) css += contactsRule;
+// rollover duplicate copies rely on clip-path inset(-0.25em), which some browsers drop -> duplicate text shows.
+// Force a real clip window (same -0.25em headroom via padding+negative margin) on every rollup container.
+const clipRule = `[class*="[clip-path:"]{overflow:hidden!important;padding-top:.25em!important;padding-bottom:.25em!important;margin-top:-.25em!important;margin-bottom:-.25em!important}`;
+if (!css.includes("overflow:hidden!important;padding-top:.25em!important")) css += clipRule;
 queueWrite(cssPath, css);
 
 // ---------- 2b. assets/Scene-*.js (new SVG-logo shapes) + Project.shell media + logo files ----------
